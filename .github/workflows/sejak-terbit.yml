@@ -1,0 +1,63 @@
+name: Riset · Catatan Sejak Terbit
+
+# Senin 07.00 WIB: uji ulang batas waspada semua Riset Mendalam (PANDUAN_RISET_MENDALAM §3.4, tools/sejak.py).
+# 1) segarkan data hidup (tools/fetch_riset_dalam.py, juga dasar seri harian bagian Gerak harga yang wajib di-commit tiap Senin)
+# 2) uji: catatan bertanggal ke data/riset-dalam/sejak/<koin>.json + ringkasan ke berkas data halaman
+# 3) ringkasan ke Telegram pemilik (garis baru tembus, syarat gugur, baris manual yang perlu dicek)
+# 4) commit ke repo privat; deploy.yml menayangkannya. Halaman tidak perlu dibangun ulang: sejak.js membaca hasilnya.
+# Repo publik: log hanya berisi hitungan, tanpa nama koin atau angka riset.
+# Secret: RENDER_TOKEN, COINGECKO_API_KEY (opsional), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+    inputs:
+      telegram:
+        description: "kirim ringkasan ke Telegram"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sejak-terbit
+  cancel-in-progress: false
+
+jobs:
+  uji:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+      - name: Segarkan data Riset Mendalam
+        continue-on-error: true
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: |
+          python3 tools/fetch_riset_dalam.py >"$RUNNER_TEMP/fetch.txt" 2>&1 || true
+          echo "sumber berhasil: $(grep -c '^OK' "$RUNNER_TEMP/fetch.txt"), gagal: $(grep -c '^GAGAL' "$RUNNER_TEMP/fetch.txt")"
+      - name: Uji batas waspada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.telegram }}" = "true" ]; then
+            python3 tools/sejak.py uji --telegram
+          else
+            python3 tools/sejak.py uji
+          fi
+      - name: Commit ke repo privat
+        run: |
+          git config user.name "shariacrypto-bot"
+          git config user.email "shariacrypto-bot@users.noreply.github.com"
+          git add data/riset-dalam/sejak site/riset/dalam/data
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Riset: Catatan Sejak Terbit $(TZ=Asia/Jakarta date +%F)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1
