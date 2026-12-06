@@ -1,0 +1,92 @@
+name: Pratinjau situs (Cloudflare Pages preview)
+
+# Menayangkan cabang repo privat shariacrypto/claude.shariacrypto sebagai PRATINJAU di Cloudflare Pages
+# (alamat https://pratinjau.shariacrypto.pages.dev), terpisah dari produksi shariacrypto.id. Untuk meninjau perubahan
+# sebelum merge (permintaan pemilik 6 Des 2026). Situs tidak dibangun di sini: hasil build sudah di-commit di cabang itu.
+#
+# Pemicu:
+#   - push berkas pratinjau/minta.txt (isi = nama cabang repo privat) di cabang mana pun repo ini. Dipakai Claude, karena
+#     workflow_dispatch hanya bisa dijalankan untuk workflow yang sudah ada di main.
+#   - workflow_dispatch (setelah berkas ini ada di main): isi nama cabang.
+#
+# Keamanan: pratinjau memakai environment "Preview" Cloudflare, yang TIDAK punya secret sesi (RAHASIA_SESI dll.), jadi
+# /anggota/* tetap mengalihkan ke /masuk/. Cloudflare memberi X-Robots-Tag noindex pada pratinjau. Alamat pratinjau
+# tidak dicetak di log (log repo ini publik). Formulir di pratinjau tetap terhubung ke Sheet/Mayar sungguhan.
+
+on:
+  push:
+    paths:
+      - "pratinjau/minta.txt"
+  workflow_dispatch:
+    inputs:
+      cabang:
+        description: "Cabang repo privat yang ditayangkan sebagai pratinjau"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pratinjau-situs
+  cancel-in-progress: true
+
+jobs:
+  pratinjau:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PROYEK: shariacrypto
+    steps:
+      - name: Baca permintaan
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: pratinjau
+          persist-credentials: false
+      - name: Cabang
+        id: cek
+        env:
+          MASUKAN: ${{ inputs.cabang }}
+          GH_TOKEN: ${{ secrets.RENDER_TOKEN }}
+        run: |
+          c="$MASUKAN"
+          [ -n "$c" ] || c=$(head -n1 pratinjau/minta.txt | tr -d '[:space:]')
+          [[ "$c" =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { echo "::error::nama cabang tidak sah"; exit 1; }
+          sha=$(gh api "repos/shariacrypto/claude.shariacrypto/commits/$c" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cabang tidak ditemukan"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "pratinjau dari ${sha:0:7}"
+      - name: Ambil situs dari repo privat
+        uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          ref: ${{ steps.cek.outputs.sha }}
+          sparse-checkout: |
+            site
+            data
+            tools
+            functions
+            cf
+          path: privat
+          persist-credentials: false
+      - name: Ambil data pasar dan riset
+        continue-on-error: true
+        working-directory: privat
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: |
+          python3 tools/fetch_pasar.py || true
+          python3 tools/fetch_riset_dalam.py || true
+          python3 tools/fetch_bitcoin.py || true
+      - name: Deploy pratinjau
+        working-directory: privat
+        env:
+          SHA: ${{ steps.cek.outputs.sha }}
+        run: |
+          npx --yes wrangler@3 pages deploy site --project-name="$PROYEK" --branch=pratinjau \
+            --commit-hash="$SHA" --commit-message="pratinjau ${SHA:0:7}" --commit-dirty=true > /dev/null
+          echo "pratinjau ${SHA:0:7} tayang"
