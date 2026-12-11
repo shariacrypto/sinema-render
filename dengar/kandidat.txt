@@ -1,0 +1,29 @@
+# peran|nama|lisensi|pembuat|url   (dicari lewat api.openverse.org 11 Des 2026, CC0 saja)
+# cek: bunyi "benar/terverifikasi" (lama 0,46 dtk, earshot 0,41 ragu)
+cek|ting-sqeeeek|cc0|sqeeeek|https://cdn.freesound.org/previews/237/237106_4277312-hq.mp3
+cek|ding-mashedtatoes2|cc0|MashedTatoes2|https://cdn.freesound.org/previews/515/515643_10246545-hq.mp3
+cek|ding-mark205|cc0|mark205|https://cdn.freesound.org/previews/580/580649_6952796-hq.mp3
+cek|bell-gabfitzgerald|cc0|GabFitzgerald|https://cdn.freesound.org/previews/625/625174_13251199-hq.mp3
+cek|correct-ertfelda|cc0|ertfelda|https://cdn.freesound.org/previews/243/243701_3752922-hq.mp3
+cek|dingdong-legitcheese|cc0|LegitCheese|https://cdn.freesound.org/previews/571/571513_2226836-hq.mp3
+# ketik: satu tuts (lama 0,11 dtk, earshot 0,72 ragu)
+ketik|type1-yottasounds|cc0|yottasounds|https://cdn.freesound.org/previews/380/380138_3249786-hq.mp3
+ketik|type2-yottasounds|cc0|yottasounds|https://cdn.freesound.org/previews/380/380137_3249786-hq.mp3
+ketik|type3-yottasounds|cc0|yottasounds|https://cdn.freesound.org/previews/380/380136_3249786-hq.mp3
+ketik|typewriter-bmaczero|cc0|BMacZero|https://cdn.freesound.org/previews/160/160678_1554918-hq.mp3
+ketik|keyboard5-jimph|cc0|jim-ph|https://cdn.freesound.org/previews/194/194799_670763-hq.mp3
+ketik|vintagekb4-jimph|cc0|jim-ph|https://cdn.freesound.org/previews/194/194798_670763-hq.mp3
+# pop: kartu muncul (lama 0,17 dtk, earshot 0,69 ragu)
+pop|pop2-greenvwbeetle|cc0|greenvwbeetle|https://cdn.freesound.org/previews/244/244654_3624044-hq.mp3
+pop|pop5-greenvwbeetle|cc0|greenvwbeetle|https://cdn.freesound.org/previews/244/244657_3624044-hq.mp3
+pop|pop4-greenvwbeetle|cc0|greenvwbeetle|https://cdn.freesound.org/previews/244/244652_3624044-hq.mp3
+pop|bubble-mafon2|cc0|Mafon2|https://cdn.freesound.org/previews/253/253956_1196472-hq.mp3
+pop|bubbleout-tsidilin|cc0|tsidilin|https://cdn.freesound.org/previews/254/254892_1385065-hq.mp3
+pop|drip-alaskarobotics|cc0|AlaskaRobotics|https://cdn.freesound.org/previews/221/221091_1282865-hq.mp3
+# sweep: pindah panggung (lama 0,72 dtk, earshot 0,59 ragu)
+sweep|swosh-qubodup|cc0|qubodup|https://cdn.freesound.org/previews/60/60026_71257-hq.mp3
+sweep|swipe-qubodup|cc0|qubodup|https://cdn.freesound.org/previews/60/60007_71257-hq.mp3
+sweep|swing13-qubodup|cc0|qubodup|https://cdn.freesound.org/previews/60/60000_71257-hq.mp3
+sweep|windy15-qubodup|cc0|qubodup|https://cdn.freesound.org/previews/60/60002_71257-hq.mp3
+sweep|swoosh3-d4xx|cc0|D4XX|https://cdn.freesound.org/previews/607/607250_887696-hq.mp3
+sweep|wind09-qubodup|cc0|qubodup|https://cdn.freesound.org/previews/59/59996_71257-hq.mp3
