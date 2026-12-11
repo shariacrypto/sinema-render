@@ -1,0 +1,114 @@
+name: Dengar suara (earshot)
+
+# "Telinga" untuk Claude: memeriksa file suara/video dari repo privat dengan earshot (github.com/Leonxlnx/earshot,
+# MIT, CPU saja) sebelum dipakai atau diserahkan. Dipasang 11 Des 2026 setelah evaluasi "suara aneh di backsound".
+# - realness : rekaman asli atau suara buatan kode (p_real 0..1)
+# - describe : label AudioSet + tag + pengukuran (puncak, kekerasan, durasi) per file
+# Hasil: ringkasan di halaman run + artefak "dengar" (teks & JSON). Repo ini PUBLIK, jadi log & artefak bisa dilihat
+# orang lain: pakai untuk aset (SFX, musik), JANGAN untuk video yang belum tayang.
+# Secret: RENDER_TOKEN (baca repo privat), sama dengan render.yml.
+# earshot dikunci ke satu commit (EARSHOT_SHA); model CLAP & AST dikunci earshot sendiri ke revisi safetensors.
+
+on:
+  workflow_dispatch:
+    inputs:
+      jalur:
+        description: "folder/file di repo privat, dipisah spasi (bawaan: konten/aset/sfx)"
+        required: false
+        default: konten/aset/sfx
+      ref:
+        description: "cabang repo privat; kosong = cabang bawaan"
+        required: false
+        default: ""
+  push:
+    branches: [alat/earshot-dengar]
+    paths: [.github/workflows/dengar.yml]
+
+permissions:
+  contents: read
+
+env:
+  EARSHOT_SHA: 7a7f7c5c70d4a763a1eca4b3666af7c77e313f97   # rilis 1.0.0 (20 Nov 2026), kode sudah dibaca
+  EARSHOT_HOME: ${{ github.workspace }}/.earshot
+  EARSHOT_THREADS: "4"
+
+jobs:
+  dengar:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Periksa masukan
+        id: m
+        env:
+          JALUR: ${{ inputs.jalur || 'konten/aset/sfx' }}
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ -z "$REF" || ( "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$REF" != *..* ) ]] || { echo "::error::ref tidak sah"; exit 1; }
+          for j in $JALUR; do
+            [[ "$j" =~ ^[A-Za-z0-9._/-]+$ && "$j" != *..* && "$j" != /* ]] || { echo "::error::jalur tidak sah: $j"; exit 1; }
+          done
+          { echo "jalur<<EOF"; for j in $JALUR; do echo "$j"; done; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          echo "daftar=$JALUR" >> "$GITHUB_OUTPUT"
+
+      - name: Ambil file dari repo privat
+        uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          ref: ${{ inputs.ref }}
+          sparse-checkout: ${{ steps.m.outputs.jalur }}
+          sparse-checkout-cone-mode: false
+          path: bahan
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache paket & model
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ${{ env.EARSHOT_HOME }}/hf
+          key: earshot-${{ env.EARSHOT_SHA }}-py312
+
+      - name: Pasang ffmpeg & earshot
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "earshot[listen] @ git+https://github.com/Leonxlnx/earshot@${EARSHOT_SHA}"
+          earshot doctor --fetch
+
+      - name: Dengarkan
+        env:
+          DAFTAR: ${{ steps.m.outputs.daftar }}
+        run: |
+          mkdir -p hasil
+          cd bahan
+          mapfile -t FILES < <(for j in $DAFTAR; do find "$j" -type f \( -iname '*.mp3' -o -iname '*.wav' -o -iname '*.ogg' -o -iname '*.m4a' -o -iname '*.flac' -o -iname '*.mp4' \); done | sort)
+          [[ ${#FILES[@]} -gt 0 ]] || { echo "::error::tidak ada file suara di: $DAFTAR"; exit 1; }
+          echo "${#FILES[@]} file"
+          earshot realness --ast "${FILES[@]}" --out ../hasil/realness.json | tee ../hasil/realness.txt
+          for f in "${FILES[@]}"; do
+            n=$(echo "$f" | tr '/' '_')
+            { echo "=== $f"; earshot describe "$f" --top 5 --out "../hasil/describe_${n}.json" || echo "(gagal)"; echo; } | tee -a ../hasil/describe.txt
+          done
+
+      - name: Ringkasan
+        if: always()
+        run: |
+          {
+            echo "## Dengar: ${{ steps.m.outputs.daftar }}"
+            echo "earshot \`${EARSHOT_SHA:0:7}\`. p_real mendekati 0 = terdengar seperti suara buatan kode."
+            echo '### Asli atau sintetis'; echo '```'; cat hasil/realness.txt 2>/dev/null; echo '```'
+            echo '### Deskripsi per file'; echo '```'; cat hasil/describe.txt 2>/dev/null; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dengar
+          path: hasil/
+          retention-days: 30
