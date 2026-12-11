@@ -21,12 +21,14 @@ on:
         required: false
         default: ""
   push:
-    branches: [alat/earshot-dengar]
-    paths: [.github/workflows/dengar.yml, dengar/**]
+    branches: ["dengar/**"]
+    paths: [dengar/**]
 
-# Mode kandidat: bila dengar/kandidat.txt ada (baris "peran|nama|lisensi|pembuat|url"), kandidat diunduh dari
+# Mode kandidat (mencari pengganti SFX): buat cabang dengar/<nama>, isi dengar/kandidat.txt (baris
+# "peran|nama|lisensi|pembuat|url") + dengar/peran.txt ("peran|deskripsi Inggris"), lalu push. Kandidat diunduh dari
 # cdn.freesound.org / upload.wikimedia.org (dicari via api.openverse.org, CC0/CC-BY saja), dibandingkan dengan SFX lama
-# yang bernama sama (_lama_<peran>), dinilai realness + rank terhadap deskripsi peran di dengar/peran.txt.
+# yang bernama sama (_lama_<peran>), dinilai realness + rank terhadap deskripsi peran. Contoh pertama (11 Des 2026,
+# klik/pilih/silang) ada di riwayat git cabang alat/earshot-dengar. Di main tidak ada kandidat.txt = mode biasa.
 
 permissions:
   contents: read
