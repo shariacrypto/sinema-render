@@ -22,7 +22,11 @@ on:
         default: ""
   push:
     branches: [alat/earshot-dengar]
-    paths: [.github/workflows/dengar.yml]
+    paths: [.github/workflows/dengar.yml, dengar/**]
+
+# Mode kandidat: bila dengar/kandidat.txt ada (baris "peran|nama|lisensi|pembuat|url"), kandidat diunduh dari
+# cdn.freesound.org / upload.wikimedia.org (dicari via api.openverse.org, CC0/CC-BY saja), dibandingkan dengan SFX lama
+# yang bernama sama (_lama_<peran>), dinilai realness + rank terhadap deskripsi peran di dengar/peran.txt.
 
 permissions:
   contents: read
@@ -50,6 +54,13 @@ jobs:
           done
           { echo "jalur<<EOF"; for j in $JALUR; do echo "$j"; done; echo "EOF"; } >> "$GITHUB_OUTPUT"
           echo "daftar=$JALUR" >> "$GITHUB_OUTPUT"
+
+      - name: Ambil daftar kandidat
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: dengar
+          path: diri
+          persist-credentials: false
 
       - name: Ambil file dari repo privat
         uses: actions/checkout@v4
@@ -81,7 +92,31 @@ jobs:
           pip install -q "earshot[listen] @ git+https://github.com/Leonxlnx/earshot@${EARSHOT_SHA}"
           earshot doctor --fetch
 
+      - name: Dengarkan kandidat
+        if: hashFiles('diri/dengar/kandidat.txt') != ''
+        run: |
+          mkdir -p hasil kandidat
+          grep -v -E '^\s*(#|$)' diri/dengar/kandidat.txt | while IFS='|' read -r peran nama lis pembuat url; do
+            [[ "$peran" =~ ^[a-z0-9-]+$ && "$nama" =~ ^[A-Za-z0-9._-]+$ && "$lis" =~ ^(cc0|by)$ ]] || { echo "::warning::baris dilewati: $peran|$nama|$lis"; continue; }
+            [[ "$url" =~ ^https://(cdn\.freesound\.org|upload\.wikimedia\.org)/[A-Za-z0-9._%/()-]+$ ]] || { echo "::warning::url ditolak: $url"; continue; }
+            mkdir -p "kandidat/$peran"
+            ext="${url##*.}"; curl -fsSL --max-time 60 --max-filesize 20000000 "$url" -o "kandidat/$peran/$nama.$ext" || echo "::warning::gagal unduh $nama"
+            lama="bahan/konten/aset/sfx/$peran.mp3"
+            [[ -f "$lama" && ! -f "kandidat/$peran/_lama_$peran.mp3" ]] && cp "$lama" "kandidat/$peran/_lama_$peran.mp3"
+          done
+          earshot realness --ast kandidat --out hasil/kandidat_realness.json | tee hasil/kandidat_realness.txt
+          : > hasil/kandidat_rank.txt
+          grep -v -E '^\s*(#|$)' diri/dengar/peran.txt | while IFS='|' read -r peran desk; do
+            [[ -d "kandidat/$peran" ]] || continue
+            { echo "=== $peran: \"$desk\""; earshot rank "$desk" "kandidat/$peran" --out "hasil/rank_$peran.json"; echo; } | tee -a hasil/kandidat_rank.txt
+          done
+          : > hasil/kandidat_describe.txt
+          for f in $(find kandidat -type f | sort); do
+            { echo "=== $f"; earshot describe "$f" --top 4 || echo "(gagal)"; echo; } >> hasil/kandidat_describe.txt
+          done
+
       - name: Dengarkan
+        if: hashFiles('diri/dengar/kandidat.txt') == ''
         env:
           DAFTAR: ${{ steps.m.outputs.daftar }}
         run: |
@@ -102,6 +137,10 @@ jobs:
           {
             echo "## Dengar: ${{ steps.m.outputs.daftar }}"
             echo "earshot \`${EARSHOT_SHA:0:7}\`. p_real mendekati 0 = terdengar seperti suara buatan kode."
+            if [[ -f hasil/kandidat_realness.txt ]]; then
+              echo '### Kandidat: asli atau sintetis'; echo '```'; cat hasil/kandidat_realness.txt; echo '```'
+              echo '### Kandidat: kecocokan dengan peran'; echo '```'; cat hasil/kandidat_rank.txt; echo '```'
+            fi
             echo '### Asli atau sintetis'; echo '```'; cat hasil/realness.txt 2>/dev/null; echo '```'
             echo '### Deskripsi per file'; echo '```'; cat hasil/describe.txt 2>/dev/null; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
