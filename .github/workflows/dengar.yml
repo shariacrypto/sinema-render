@@ -102,8 +102,9 @@ jobs:
             mkdir -p "kandidat/$peran"
             ext="${url##*.}"; curl -fsSL --max-time 60 --max-filesize 20000000 "$url" -o "kandidat/$peran/$nama.$ext" || echo "::warning::gagal unduh $nama"
             lama="bahan/konten/aset/sfx/$peran.mp3"
-            [[ -f "$lama" && ! -f "kandidat/$peran/_lama_$peran.mp3" ]] && cp "$lama" "kandidat/$peran/_lama_$peran.mp3"
+            if [[ -f "$lama" && ! -f "kandidat/$peran/_lama_$peran.mp3" ]]; then cp "$lama" "kandidat/$peran/_lama_$peran.mp3"; fi
           done
+          find kandidat -type f | sort
           earshot realness --ast kandidat --out hasil/kandidat_realness.json | tee hasil/kandidat_realness.txt
           : > hasil/kandidat_rank.txt
           grep -v -E '^\s*(#|$)' diri/dengar/peran.txt | while IFS='|' read -r peran desk; do
@@ -141,8 +142,10 @@ jobs:
               echo '### Kandidat: asli atau sintetis'; echo '```'; cat hasil/kandidat_realness.txt; echo '```'
               echo '### Kandidat: kecocokan dengan peran'; echo '```'; cat hasil/kandidat_rank.txt; echo '```'
             fi
-            echo '### Asli atau sintetis'; echo '```'; cat hasil/realness.txt 2>/dev/null; echo '```'
-            echo '### Deskripsi per file'; echo '```'; cat hasil/describe.txt 2>/dev/null; echo '```'
+            if [[ -f hasil/realness.txt ]]; then
+              echo '### Asli atau sintetis'; echo '```'; cat hasil/realness.txt; echo '```'
+              echo '### Deskripsi per file'; echo '```'; cat hasil/describe.txt; echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
