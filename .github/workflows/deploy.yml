@@ -86,6 +86,16 @@ jobs:
             cf
           path: privat
           persist-credentials: false
+      - name: Pasang Pillow (logo koin HD di fetch_pasar.py)
+        if: steps.cek.outputs.siap == '1'
+        continue-on-error: true
+        # Ubuntu 24.04 menolak pip ke Python sistem (PEP 668) tanpa --break-system-packages.
+        # Gagal pun tidak apa: fetch_pasar.py menyimpan logo besar apa adanya.
+        run: |
+          python3 -c "import PIL" 2>/dev/null \
+            || python3 -m pip install --user --quiet --break-system-packages pillow \
+            || python3 -m pip install --user --quiet pillow
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
       - name: Ambil data pasar CoinGecko
         if: steps.cek.outputs.siap == '1'
         continue-on-error: true
