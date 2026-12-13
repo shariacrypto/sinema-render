@@ -37,6 +37,7 @@ jobs:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
         run: |
           NODE_PATH="$PWD/node_modules" python3 tools/kartu_aset.py $(cat ../pub/uji/minta) --format semua --keluar "$RUNNER_TEMP/kartu" > "$RUNNER_TEMP/log.txt" 2>&1 || { tail -n 30 "$RUNNER_TEMP/log.txt"; exit 1; }
+          grep -i "logo" "$RUNNER_TEMP/log.txt" || true
           ls "$RUNNER_TEMP/kartu"
       - name: Simpan hasil ke cabang kerja (untuk diperiksa)
         working-directory: pub
