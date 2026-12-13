@@ -1,0 +1,38 @@
+name: Kartu aset · uji render (cabang kerja, sementara)
+
+# Sementara untuk memeriksa tampilan kartu dari cabang kerja repo privat; dihapus sebelum digabung.
+on:
+  push:
+    branches: [claude/project-thread-2i5o8t]
+    paths: [".github/workflows/kartu-uji.yml", "uji/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          ref: claude/project-thread-2i5o8t
+          token: ${{ secrets.RENDER_TOKEN }}
+          persist-credentials: false
+      - name: Pasang alat
+        run: |
+          npm install -q --no-save playwright@1.48.2
+          timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
+      - name: Render
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: |
+          NODE_PATH="$PWD/node_modules" python3 tools/kartu_aset.py STRK BTC LEO PAXG HYPE USDT --format semua --keluar "$RUNNER_TEMP/kartu" > "$RUNNER_TEMP/log.txt" 2>&1 || { tail -n 30 "$RUNNER_TEMP/log.txt"; exit 1; }
+          ls "$RUNNER_TEMP/kartu"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kartu
+          path: ${{ runner.temp }}/kartu/*.png
+          retention-days: 1
