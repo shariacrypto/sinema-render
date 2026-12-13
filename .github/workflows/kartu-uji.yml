@@ -4,10 +4,10 @@ name: Kartu aset · uji render (cabang kerja, sementara)
 on:
   push:
     branches: [claude/project-thread-2i5o8t]
-    paths: [".github/workflows/kartu-uji.yml", "uji/**"]
+    paths: [".github/workflows/kartu-uji.yml", "uji/minta"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   render:
@@ -15,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pub
+          ref: claude/project-thread-2i5o8t
       - uses: actions/checkout@v4
         with:
           repository: shariacrypto/claude.shariacrypto
@@ -29,10 +33,20 @@ jobs:
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
         run: |
-          NODE_PATH="$PWD/node_modules" python3 tools/kartu_aset.py STRK BTC LEO PAXG HYPE USDT --format semua --keluar "$RUNNER_TEMP/kartu" > "$RUNNER_TEMP/log.txt" 2>&1 || { tail -n 30 "$RUNNER_TEMP/log.txt"; exit 1; }
+          NODE_PATH="$PWD/node_modules" python3 tools/kartu_aset.py $(cat pub/uji/minta 2>/dev/null || echo STRK BTC LEO PAXG HYPE USDT) --format semua --keluar "$RUNNER_TEMP/kartu" > "$RUNNER_TEMP/log.txt" 2>&1 || { tail -n 30 "$RUNNER_TEMP/log.txt"; exit 1; }
           ls "$RUNNER_TEMP/kartu"
       - uses: actions/upload-artifact@v4
         with:
           name: kartu
           path: ${{ runner.temp }}/kartu/*.png
           retention-days: 1
+      - name: Simpan hasil ke cabang kerja (untuk diperiksa)
+        run: |
+          cd pub
+          rm -rf uji/hasil && mkdir -p uji/hasil
+          for f in "$RUNNER_TEMP"/kartu/*.png; do python3 -c "import sys" && cp "$f" uji/hasil/; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uji/hasil
+          git commit -qm "uji: hasil render kartu" || exit 0
+          git push -q
