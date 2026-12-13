@@ -81,4 +81,5 @@ jobs:
         run: gh workflow run konten-siapkan.yml -R "$GITHUB_REPOSITORY" --ref main
       - name: Kabari bila gagal
         if: failure()
-        run: python3 tools/konten/telegram.py lapor "⛔ Kartu aset ${TICKER:-otomatis} gagal dibuat. Cek log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+        run: |
+          python3 tools/konten/telegram.py lapor "⛔ Kartu aset ${TICKER:-otomatis} gagal dibuat. Cek log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
