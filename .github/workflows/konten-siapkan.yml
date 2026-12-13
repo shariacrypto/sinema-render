@@ -116,12 +116,22 @@ jobs:
           path: ~/.cache/huggingface
           key: whisper-base-v1
       - name: Pasang alat
+        # paket dari PyPI/npm dipasang tanpa secret di lingkungannya (secret job dikosongkan khusus untuk step ini)
+        env:
+          GEMINI_API_KEY: ""
+          GOOGLE_TTS_KEY: ""
+          SEG_KUNCI: ""
         run: |
+          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; } || true
           if ! which ffmpeg; then
+            # ffmpeg statis johnvansickle (7.0.2) hanya bila apt gagal, dengan checksum: berkas "release" bisa berganti
+            # tanpa pemberitahuan; bila checksum beda, perbarui FF_SHA setelah mengecek rilisnya (12 Des 2026: 7.0.2).
+            FF_SHA=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
             curl -fsSL --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
+              && echo "$FF_SHA  /tmp/ff.tar.xz" | sha256sum -c --quiet - \
               && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/
           fi
-          pip install -q requests edge-tts pillow faster-whisper numpy
+          pip install -q requests==2.34.2 edge-tts==7.4.2 pillow==13.0.0 faster-whisper==1.2.1 numpy==2.5.5
       - name: Suara & data adegan
         run: |
           export KONTEN_CACHE_API="$HOME/.cache/shariacrypto-konten/api"
@@ -184,13 +194,17 @@ jobs:
         run: openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEG_KUNCI -in "$RUNNER_TEMP/enc/kerja.tgz.enc" | tar -C "$RUNNER_TEMP" -xzf -
       - name: Pasang alat
         run: |
+          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; } || true
           for i in 1 2 3; do
             which ffmpeg && break
+            # ffmpeg statis johnvansickle (7.0.2) hanya bila apt gagal, dengan checksum: berkas "release" bisa berganti
+            # tanpa pemberitahuan; bila checksum beda, perbarui FF_SHA setelah mengecek rilisnya (12 Des 2026: 7.0.2).
+            FF_SHA=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
             curl -fsSL --retry 2 --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
+              && echo "$FF_SHA  /tmp/ff.tar.xz" | sha256sum -c --quiet - \
               && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/ && break
             sleep $((i*10))
           done
-          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; } || true
           which ffmpeg || { echo "::error::ffmpeg tidak terpasang"; exit 1; }
           npm install -q --no-save playwright@1.48.2
           timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
@@ -243,6 +257,9 @@ jobs:
         with:
           repository: ${{ env.PRIVAT }}
           token: ${{ secrets.RENDER_TOKEN }}
+          # token tulis TIDAK disimpan di .git/config: paket pip/npm dan render yang berjalan di job ini tidak bisa push.
+          # Token hanya dipakai step "Commit media.json & status" di bawah.
+          persist-credentials: false
       - name: Siapkan log
         run: mkdir -p "$RUNNER_TEMP/log"
       - name: Kirim versi teks (tahap 1)
@@ -284,19 +301,38 @@ jobs:
           key: skor-sampel-v1-44030090
       - name: Pasang alat
         if: env.DAFTAR != ''
+        # paket dari PyPI/npm dipasang tanpa secret di lingkungannya (secret job dikosongkan khusus untuk step ini)
+        env:
+          TELEGRAM_BOT_TOKEN: ""
+          TELEGRAM_CHAT_ID: ""
+          GOOGLE_TTS_KEY: ""
+          GEMINI_API_KEY: ""
+          CLOUDFLARE_API_TOKEN: ""
+          CLOUDFLARE_ACCOUNT_ID: ""
+          R2_ACCOUNT_ID: ""
+          R2_ACCESS_KEY_ID: ""
+          R2_SECRET_ACCESS_KEY: ""
+          R2_BUCKET: ""
+          R2_PUBLIC_URL: ""
+          SEG_KUNCI: ""
         run: |
           if ! (which ffmpeg && which pdftoppm); then
             timeout 240 bash -c 'sudo apt-get update -q -o Acquire::Retries=1 -o Acquire::http::Timeout=15 && sudo apt-get install -y -q -o Acquire::Retries=1 -o Acquire::http::Timeout=15 ffmpeg poppler-utils' \
               || echo "::warning::apt gagal/terlalu lama; pakai ffmpeg statis"
           fi
           if ! which ffmpeg; then
-            (curl -fsSL --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
-              && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/) \
-            || (pip install -q imageio-ffmpeg && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg)
+            (# ffmpeg statis johnvansickle (7.0.2) hanya bila apt gagal, dengan checksum: berkas "release" bisa berganti
+             # tanpa pemberitahuan; bila checksum beda, perbarui FF_SHA setelah mengecek rilisnya (12 Des 2026: 7.0.2).
+             FF_SHA=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
+             curl -fsSL --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
+               && echo "$FF_SHA  /tmp/ff.tar.xz" | sha256sum -c --quiet - \
+               && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/) \
+            || (pip install -q imageio-ffmpeg==0.8.2 && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg)
           fi
-          pip install -q requests boto3 edge-tts pillow scipy soundfile
-          pip install -q "rembg[cpu]" || echo "::notice::rembg gagal dipasang; foto tidak dipotong latarnya"
-          pip install -q faster-whisper numpy || echo "::notice::faster-whisper gagal dipasang; waktu subtitle memakai taksiran jeda"
+          # versi dikunci (12 Des 2026); naikkan dengan sengaja, bukan otomatis
+          pip install -q requests==2.34.2 boto3==1.44.23 edge-tts==7.4.2 pillow==13.0.0 scipy==1.18.1 soundfile==0.14.0
+          pip install -q "rembg[cpu]==2.0.92" || echo "::notice::rembg gagal dipasang; foto tidak dipotong latarnya"
+          pip install -q faster-whisper==1.2.1 numpy==2.5.5 || echo "::notice::faster-whisper gagal dipasang; waktu subtitle memakai taksiran jeda"
           npm install -q --no-save playwright@1.48.2
           timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
       - name: Ambil folder kerja (terenkripsi)
@@ -383,6 +419,8 @@ jobs:
           exit $gagal
       - name: Commit media.json & status ke repo privat
         if: always()
+        env:
+          T: ${{ secrets.RENDER_TOKEN }}
         run: |
           git config user.name "shariacrypto-bot"
           git config user.email "shariacrypto-bot@users.noreply.github.com"
@@ -390,8 +428,11 @@ jobs:
           git diff --cached --quiet && exit 0
           if [ -n "$DAFTAR" ]; then judul="media siap ($DAFTAR)"; else judul="rencana teks dikirim ($RENCANA)"; fi
           git commit -q -m "Konten: $judul"
+          # token hanya untuk perintah git di step ini (tidak ditulis ke .git/config)
+          auth=$(printf 'x-access-token:%s' "$T" | base64 -w0); echo "::add-mask::$auth"
+          g() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" "$@"; }
           for i in 1 2 3; do
-            git pull --rebase -X theirs -q origin main && git push -q origin HEAD:main && exit 0
+            g pull --rebase -X theirs -q origin main && g push -q origin HEAD:main && exit 0
             git rebase --abort 2>/dev/null || true
             sleep $((i*5))
           done

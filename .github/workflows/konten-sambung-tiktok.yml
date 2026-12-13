@@ -44,7 +44,7 @@ jobs:
             tools/konten
             data/konten
           persist-credentials: false
-      - run: pip install -q requests pynacl
+      - run: pip install -q requests==2.34.2 pynacl==1.6.2
       - name: Jalankan
         run: |
           langkah=$(jq -r '.inputs.langkah // "tautan"' "$GITHUB_EVENT_PATH")

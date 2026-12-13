@@ -57,7 +57,7 @@ jobs:
         with:
           repository: shariacrypto/claude.shariacrypto
           token: ${{ secrets.RENDER_TOKEN }}
-      - run: pip install -q requests requests-oauthlib pynacl
+      - run: pip install -q requests==2.34.2 requests-oauthlib==2.0.0 pynacl==1.6.2
       - name: Baca persetujuan & tayangkan
         run: |
           case "$SLOT" in pagi|malam|"") ;; *) echo "slot tidak dikenal"; exit 1;; esac

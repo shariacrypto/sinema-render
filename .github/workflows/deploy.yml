@@ -89,12 +89,15 @@ jobs:
       - name: Pasang Pillow (logo koin HD di fetch_pasar.py)
         if: steps.cek.outputs.siap == '1'
         continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ""          # paket dari PyPI dipasang tanpa token Cloudflare di lingkungannya
+          CLOUDFLARE_ACCOUNT_ID: ""
         # Ubuntu 24.04 menolak pip ke Python sistem (PEP 668) tanpa --break-system-packages.
         # Gagal pun tidak apa: fetch_pasar.py menyimpan logo besar apa adanya.
         run: |
           python3 -c "import PIL" 2>/dev/null \
-            || python3 -m pip install --user --quiet --break-system-packages pillow \
-            || python3 -m pip install --user --quiet pillow
+            || python3 -m pip install --user --quiet --break-system-packages pillow==13.0.0 \
+            || python3 -m pip install --user --quiet pillow==13.0.0
           python3 -c "import PIL; print('Pillow', PIL.__version__)"
       - name: Ambil data pasar CoinGecko
         if: steps.cek.outputs.siap == '1'
@@ -125,12 +128,12 @@ jobs:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
         run: |
           [ -n "$COINGECKO_API_KEY" ] || { echo "COINGECKO_API_KEY kosong; Pages Function memakai API publik."; exit 0; }
-          printf '%s' "$COINGECKO_API_KEY" | npx --yes wrangler@3 pages secret put COINGECKO_API_KEY --project-name="$PROYEK" > /dev/null
+          printf '%s' "$COINGECKO_API_KEY" | npx --yes wrangler@3.114.17 pages secret put COINGECKO_API_KEY --project-name="$PROYEK" > /dev/null
       - name: Deploy ke Cloudflare Pages
         if: steps.cek.outputs.siap == '1'
         working-directory: privat
         env:
           SHA: ${{ steps.cek.outputs.sha }}
         run: |
-          npx --yes wrangler@3 pages deploy site --project-name="$PROYEK" --branch=main \
+          npx --yes wrangler@3.114.17 pages deploy site --project-name="$PROYEK" --branch=main \
             --commit-hash="$SHA" --commit-message="main ${SHA:0:7} (lewat sinema-render)" --commit-dirty=true

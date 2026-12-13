@@ -47,7 +47,7 @@ jobs:
         with:
           repository: shariacrypto/claude.shariacrypto
           token: ${{ secrets.RENDER_TOKEN }}
-      - run: pip install -q requests pynacl
+      - run: pip install -q requests==2.34.2 pynacl==1.6.2
       - name: Ambil angka & ringkasan
         run: |
           log="$RUNNER_TEMP/kinerja.txt"
