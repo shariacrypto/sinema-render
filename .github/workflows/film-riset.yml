@@ -1,0 +1,125 @@
+name: Film Riset Mendalam · render
+
+# Film 3D halaman Riset Mendalam (repo privat: konten/motion/<film>/ + konten/video-web/<id>/film.json, suara.flac, jadi.json).
+# Dipicu push yang mengubah film/minta.txt di cabang claude/**: baris pertama = cabang repo privat, baris berikutnya = id video
+# (nama folder di konten/video-web/), satu per baris. Tiap film dibagi ke 12 mesin, potongannya dienkripsi SEG_KUNCI,
+# lalu job akhir menyambung, memasang suara, membuat poster + versi HP, dan menaruhnya di <id>/unggah/ pada cabang asal;
+# video-jadi.yml di repo privat mengunggahnya ke R2. Log publik tidak memuat isi film.
+# Secret: RENDER_TOKEN (baca & tulis repo privat), SEG_KUNCI.
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["film/minta.txt"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film-riset-${{ github.sha }}
+
+jobs:
+  siapkan:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.b.outputs.ref }}
+      ids: ${{ steps.b.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          ref=$(sed -n 1p film/minta.txt); [[ "$ref" =~ ^claude/[A-Za-z0-9._-]+$ ]] || { echo "::error::cabang tidak sah"; exit 1; }
+          ids=$(tail -n +2 film/minta.txt | grep -E '^[0-9a-z-]+$' | jq -Rnc '[inputs]'); [ "$ids" != "[]" ] || { echo "::error::tidak ada id"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"; echo "ids=$ids" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: siapkan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        id: ${{ fromJSON(needs.siapkan.outputs.ids) }}
+        j: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          ref: ${{ needs.siapkan.outputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            konten/motion
+            konten/video-web
+            tools/konten/sinema
+            site/assets
+            site/screener/logo-tetap
+            site/riset/dalam/logo
+      - name: Pasang alat
+        run: |
+          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; }
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install -q --no-save playwright@1.48.2
+          for i in 1 2 3; do timeout 400 npx playwright install --with-deps chromium && break; sleep 10; done
+      - name: Render & enkripsi potongan ${{ matrix.j }}
+        env:
+          SEG_KUNCI: ${{ secrets.SEG_KUNCI }}
+          ID: ${{ matrix.id }}
+          J: ${{ matrix.j }}
+        run: |
+          [ -n "$SEG_KUNCI" ] || { echo "::error::SEG_KUNCI kosong"; exit 1; }
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"; F="konten/motion/$(jq -r .film "konten/video-web/$ID/film.json")"; O="$RUNNER_TEMP/polos"; S="$RUNNER_TEMP/seg"; mkdir -p "$O" "$S"
+          for b in 0 1; do n=$((J*2+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/24" > "$O/log_$p.txt" 2>&1 ) & done; wait
+          for b in 0 1; do p=$(printf %02d $((J*2+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
+            grep -q GALAT "$O/log_$p.txt" && { echo "::error::galat halaman di potongan $p"; exit 1; }
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/p_$p.enc"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ matrix.id }}-${{ matrix.j }}
+          path: ${{ runner.temp }}/seg/
+          retention-days: 1
+          if-no-files-found: error
+
+  akhir:
+    needs: [siapkan, render]
+    if: ${{ !cancelled() && needs.siapkan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        id: ${{ fromJSON(needs.siapkan.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          ref: ${{ needs.siapkan.outputs.ref }}
+          sparse-checkout: |
+            konten/motion
+            konten/video-web
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: film-${{ matrix.id }}-*
+          path: ${{ runner.temp }}/seg
+          merge-multiple: true
+      - name: Sambung, pasang suara, taruh di folder unggah
+        env:
+          SEG_KUNCI: ${{ secrets.SEG_KUNCI }}
+          ID: ${{ matrix.id }}
+          REF: ${{ needs.siapkan.outputs.ref }}
+        run: |
+          which ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+          T="$RUNNER_TEMP/k"; mkdir -p "$T"; D="konten/video-web/$ID"; F="konten/motion/$(jq -r .film "$D/film.json")"; : > "$T/daftar.txt"
+          for i in $(seq 0 23); do p=$(printf %02d $i); [ -s "$RUNNER_TEMP/seg/p_$p.enc" ] || { echo "::error::potongan $p tidak ada"; exit 1; }
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEG_KUNCI -in "$RUNNER_TEMP/seg/p_$p.enc" -out "$T/p_$p.mkv"; echo "file '$T/p_$p.mkv'" >> "$T/daftar.txt"; done
+          ffmpeg -v error -y -f concat -safe 0 -i "$T/daftar.txt" -c copy "$T/mentah.mkv"; ffmpeg -v error -y -i "$D/suara.flac" "$T/audio.wav"
+          mkdir -p "$D/unggah"; bash "$F/selesaikan.sh" "$T/mentah.mkv" "$T/audio.wav" "$D/unggah/video.mp4"
+          ffmpeg -v error -y -ss "$(jq -r .poster "$D/film.json")" -i "$T/mentah.mkv" -frames:v 1 -q:v 2 "$D/unggah/poster.jpg"
+          ffmpeg -v error -y -i "$D/unggah/video.mp4" -vf scale=1280:-2:flags=lanczos -c:v libx264 -profile:v high -pix_fmt yuv420p -preset slow -crf 22 -maxrate 3500k -bufsize 7M -g 60 -c:a aac -b:a 128k -movflags +faststart "$D/unggah/video-hp.mp4"
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q --cached "$D/suara.flac"; rm "$D/suara.flac"; git add "$D"; git commit -q -m "Video web: hasil render $ID"
+          for i in 1 2 3 4 5; do git pull --rebase -q origin "$REF" && git push -q origin "HEAD:$REF" && exit 0; sleep $((i*5)); done; exit 1
