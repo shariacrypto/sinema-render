@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 8   # sisanya untuk konten harian, narasi, dan sesi lain (batas akun ±20 mesin)
+      max-parallel: 10   # batas akun ±20 mesin
       matrix:
         id: ${{ fromJSON(needs.siap.outputs.ids) }}
         j: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
