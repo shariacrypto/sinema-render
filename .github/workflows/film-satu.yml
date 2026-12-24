@@ -18,7 +18,7 @@ jobs:
   render:
     if: inputs.kerja != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 200
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -51,10 +51,11 @@ jobs:
         run: |
           [ -n "$SEG_KUNCI" ] || { echo "::error::SEG_KUNCI kosong"; exit 1; }
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"; F="konten/motion/$(jq -r .film "konten/video-web/$ID/film.json")"; O="$RUNNER_TEMP/polos"; S="$RUNNER_TEMP/seg"; mkdir -p "$O" "$S"
-          for b in 0 1 2 3; do n=$((M*4+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/48" > "$O/log_$p.txt" 2>&1 ) & done; wait
+          K=48; Q=q; case "$M" in r*) K=96; Q=r; M=${M#r};; esac   # r = lanjutan render yang terputus, potongannya dua kali lebih pendek
+          for b in 0 1 2 3; do n=$((M*4+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/$K" > "$O/log_$p.txt" 2>&1 ) & done; wait
           for b in 0 1 2 3; do p=$(printf %02d $((M*4+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
             grep -q GALAT "$O/log_$p.txt" && { echo "::error::galat halaman di potongan $p"; exit 1; }
-            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/q_$p.enc"; done
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/${Q}_$p.enc"; done
       - uses: actions/upload-artifact@v4
         with:
           name: film-${{ inputs.id }}-n${{ matrix.m }}
