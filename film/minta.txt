@@ -1,6 +1,3 @@
 claude/gallant-rubin-6z38i8
-riset-dalam-btc 51581088895
-riset-dalam-tao
-riset-dalam-avax
-riset-dalam-xlm
-riset-dalam-pump
+riset-dalam-bch 51588632147
+riset-dalam-mnt
