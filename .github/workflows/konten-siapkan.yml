@@ -115,13 +115,14 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: whisper-base-v1
+      - uses: actions/checkout@v4
+        with:
+          path: alat
+          persist-credentials: false
       - name: Pasang alat
-        run: |
-          if ! which ffmpeg; then
-            curl -fsSL --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
-              && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/
-          fi
-          pip install -q requests edge-tts pillow faster-whisper numpy
+        uses: ./alat/.github/actions/alat-render
+      - name: Pasang pustaka Python
+        run: pip install -q requests edge-tts pillow faster-whisper numpy
       - name: Suara & data adegan
         run: |
           export KONTEN_CACHE_API="$HOME/.cache/shariacrypto-konten/api"
@@ -182,18 +183,12 @@ jobs:
           path: ${{ runner.temp }}/enc
       - name: Buka folder kerja
         run: openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEG_KUNCI -in "$RUNNER_TEMP/enc/kerja.tgz.enc" | tar -C "$RUNNER_TEMP" -xzf -
+      - uses: actions/checkout@v4
+        with:
+          path: alat
+          persist-credentials: false
       - name: Pasang alat
-        run: |
-          for i in 1 2 3; do
-            which ffmpeg && break
-            curl -fsSL --retry 2 --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
-              && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/ && break
-            sleep $((i*10))
-          done
-          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; } || true
-          which ffmpeg || { echo "::error::ffmpeg tidak terpasang"; exit 1; }
-          npm install -q --no-save playwright@1.48.2
-          timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
+        uses: ./alat/.github/actions/alat-render
       - name: Render & enkripsi potongan ${{ matrix.j }}
         run: |
           mkdir -p "$RUNNER_TEMP/seg"
@@ -201,7 +196,7 @@ jobs:
             k="$RUNNER_TEMP/k/$id/kerja_sinema"; [ -f "$k/susun.json" ] || { echo "::warning::kerja $id tidak ada"; continue; }
             mkdir -p "$RUNNER_TEMP/polos/$id" "$RUNNER_TEMP/seg/$id"
             polos="$RUNNER_TEMP/polos/$id/seg_${{ matrix.j }}.mp4"
-            if NODE_PATH="$PWD/node_modules" node mesin/tools/konten/sinema/render.js "$k" potong "${{ matrix.j }}/8" "$polos" > "$RUNNER_TEMP/render.log" 2>&1; then
+            if node mesin/tools/konten/sinema/render.js "$k" potong "${{ matrix.j }}/8" "$polos" > "$RUNNER_TEMP/render.log" 2>&1; then
               [ -s "$polos" ] && openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI \
                 -in "$polos" -out "$RUNNER_TEMP/seg/$id/seg_${{ matrix.j }}.mp4.enc"
             else
@@ -282,23 +277,20 @@ jobs:
         with:
           path: ~/.cache/shariacrypto-skor
           key: skor-sampel-v1-44030090
+      - uses: actions/checkout@v4
+        if: env.DAFTAR != ''
+        with:
+          path: alat
+          persist-credentials: false
       - name: Pasang alat
         if: env.DAFTAR != ''
+        uses: ./alat/.github/actions/alat-render
+      - name: Pasang pustaka Python
+        if: env.DAFTAR != ''
         run: |
-          if ! (which ffmpeg && which pdftoppm); then
-            timeout 240 bash -c 'sudo apt-get update -q -o Acquire::Retries=1 -o Acquire::http::Timeout=15 && sudo apt-get install -y -q -o Acquire::Retries=1 -o Acquire::http::Timeout=15 ffmpeg poppler-utils' \
-              || echo "::warning::apt gagal/terlalu lama; pakai ffmpeg statis"
-          fi
-          if ! which ffmpeg; then
-            (curl -fsSL --max-time 120 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ff.tar.xz \
-              && tar -xJf /tmp/ff.tar.xz -C /tmp && sudo cp /tmp/ffmpeg-*-static/ffmpeg /tmp/ffmpeg-*-static/ffprobe /usr/local/bin/) \
-            || (pip install -q imageio-ffmpeg && sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg)
-          fi
           pip install -q requests boto3 edge-tts pillow scipy soundfile
           pip install -q "rembg[cpu]" || echo "::notice::rembg gagal dipasang; foto tidak dipotong latarnya"
           pip install -q faster-whisper numpy || echo "::notice::faster-whisper gagal dipasang; waktu subtitle memakai taksiran jeda"
-          npm install -q --no-save playwright@1.48.2
-          timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
       - name: Ambil folder kerja (terenkripsi)
         if: env.SINEMA != '' && env.DAFTAR != ''
         continue-on-error: true
@@ -338,13 +330,13 @@ jobs:
               f="$RUNNER_TEMP/seg/$id/seg_$j.mp4"
               if [ ! -s "$f" ]; then
                 echo "::warning::potongan $j $id tidak ada; dirender di sini"; mkdir -p "$(dirname "$f")"
-                NODE_PATH="$PWD/node_modules" node tools/konten/sinema/render.js "$src" potong "$j/8" "$f" >>"$log" 2>&1 || rm -f "$f"
+                node tools/konten/sinema/render.js "$src" potong "$j/8" "$f" >>"$log" 2>&1 || rm -f "$f"
               fi
               [ -s "$f" ] || lengkap=0; segs="$segs,$f"
             done
             if [ $lengkap = 0 ]; then echo "::warning::potongan $id tidak lengkap; render ulang di satu mesin"; continue; fi
             mkdir -p "$RUNNER_TEMP/$id"; cp -r "$src" "$RUNNER_TEMP/$id/kerja_sinema"
-            NODE_PATH="$PWD/node_modules" node tools/konten/sinema/render.js "$RUNNER_TEMP/$id/kerja_sinema" gabung \
+            node tools/konten/sinema/render.js "$RUNNER_TEMP/$id/kerja_sinema" gabung \
               "$RUNNER_TEMP/$id/kerja_sinema/video_mentah.mp4" "${segs#,}" >>"$log" 2>&1 \
               || { echo "::warning::gabung $id gagal; render ulang di satu mesin"; tail -n 15 "$log"; rm -rf "$RUNNER_TEMP/$id/kerja_sinema"; }
           done
@@ -369,7 +361,7 @@ jobs:
               echo "::warning::$id belum lolos cek (rincian di Telegram)"; gagal=1; continue
             fi
             hasil="$RUNNER_TEMP/$id"
-            if NODE_PATH="$PWD/node_modules" python3 tools/konten/buat_media.py "$dir" --hasil "$hasil" --unggah >>"$log" 2>&1; then
+            if python3 tools/konten/buat_media.py "$dir" --hasil "$hasil" --unggah >>"$log" 2>&1; then
               rm -f "$dir/gagal.json"
               python3 tools/konten/telegram.py kirim "$dir" "$hasil" >>"$log" 2>&1 || echo "::warning::pratinjau $id gagal dikirim ke Telegram"
               echo "media $id: OK"

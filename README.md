@@ -19,3 +19,14 @@ Mesin pembantu Shariacrypto yang memakai menit Actions gratis repo publik. Repo 
 Secret yang dibutuhkan: `RENDER_TOKEN`, `SEG_KUNCI`; untuk konten juga secret Telegram, Gemini, R2, dan token platform
 (daftar lengkap di `docs/KONTEN_OTOMATIS.md` repo privat); untuk deploy situs juga `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID`, dan (opsional) `COINGECKO_API_KEY`, dengan nilai yang sama seperti di repo privat.
+
+## Alat render bersama
+
+`.github/actions/alat-render` memasang ffmpeg, Playwright + Chromium, font, dan poppler, lalu menyimpannya di tembolok GitHub.
+Dipakai `konten-siapkan.yml`, `render.yml`, dan `film-satu.yml`; diuji `uji-alat.yml` (24 Des 2026: 26 detik dari nol, 18 detik dari
+tembolok; sebelumnya pernah 6–20 menit karena johnvansickle.com macet dan server paket Ubuntu lambat).
+
+## Film Riset Mendalam (cadangan)
+
+Film 3D dirender di laptop ber-GPU pemilik. `film-riset.yml` + `film-satu.yml` hanya cadangan saat laptop mati: push `film/minta.txt`
+di cabang `claude/**` (cara mengisinya ada di kepala `film-riset.yml`). Berkas itu jangan digabung ke `main`.

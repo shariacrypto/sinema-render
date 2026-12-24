@@ -1,0 +1,57 @@
+name: Film Riset Mendalam · render
+
+# CADANGAN saat laptop ber-GPU pemilik mati (keputusan pemilik 25 Des 2026; jalur utama: render_penuh.sh di laptop, ±9 menit per film).
+# Film 3D halaman Riset Mendalam (repo privat: konten/motion/<film>/ + konten/video-web/<id>/film.json, suara.flac, jadi.json).
+# Dipicu push yang mengubah film/minta.txt di cabang claude/**: baris pertama = cabang repo privat, baris berikutnya = id video
+# (nama folder di konten/video-web/), satu per baris. "<id> <run>" melanjutkan render yang terputus: potongan yang sudah jadi di
+# run itu dipakai lagi, hanya sisanya yang dirender. film/minta.txt sengaja tidak ada di main supaya tidak terpicu tanpa diminta.
+# Satu film dibagi ke 24 job (4 proses per job, 96 potongan) yang dienkripsi SEG_KUNCI, paling banyak 8 mesin sekaligus dan satu film
+# pada satu waktu: 20 mesin akun ini dipakai bersama penayangan situs dan konten. Tulis semua film dalam satu minta.txt: permintaan
+# ketiga selagi satu run berjalan dan satu menunggu akan menggantikan yang menunggu. Lama ±1,5–2 jam per film (est.).
+# Lalu job akhir menyambung, memasang suara, membuat poster + versi HP, dan menaruhnya di <id>/unggah/ pada cabang asal;
+# video-jadi.yml di repo privat mengunggahnya ke R2. Log publik tidak memuat isi film.
+# Secret: RENDER_TOKEN (baca & tulis repo privat), SEG_KUNCI.
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["film/minta.txt"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: film-riset
+
+jobs:
+  siapkan:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.b.outputs.ref }}
+      film: ${{ steps.b.outputs.film }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref=$(sed -n 1p film/minta.txt); [[ "$ref" =~ ^claude/[A-Za-z0-9._-]+$ ]] || { echo "::error::cabang tidak sah"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"; python3 film/rencana.py film/minta.txt >> "$GITHUB_OUTPUT"
+
+  film:
+    needs: siapkan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        f: ${{ fromJSON(needs.siapkan.outputs.film) }}
+    uses: ./.github/workflows/film-satu.yml
+    with:
+      id: ${{ matrix.f.id }}
+      run: ${{ matrix.f.run }}
+      kerja: ${{ matrix.f.kerja }}
+      ref: ${{ needs.siapkan.outputs.ref }}
+    secrets: inherit
