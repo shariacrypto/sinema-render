@@ -1,0 +1,29 @@
+name: Alat render
+description: ffmpeg + ffprobe, Playwright + Chromium, font sistem, dan poppler; disimpan di tembolok supaya tidak diunduh ulang tiap mesin
+
+# Kenapa (24 Des 2026): render satu potongan hanya ±1–1,5 menit, tetapi "Pasang alat" pernah 20 menit (14 Des: johnvansickle.com macet)
+# dan 6 menit (17 Des: server paket Ubuntu lambat mengirim font). Sesudah langkah ini NODE_PATH, PATH, dan
+# PLAYWRIGHT_BROWSERS_PATH sudah terpasang untuk langkah berikutnya. Uji: workflow "Uji · alat render".
+# Pemakaian: checkout repo ini ke folder "alat" SESUDAH checkout repo privat, lalu `uses: ./alat/.github/actions/alat-render`.
+# Mengganti versi Playwright atau isi tembolok: ubah VERSI di alat.sh dan naikkan "v1" di key.
+
+runs:
+  using: composite
+  steps:
+    - id: os
+      shell: bash
+      run: echo "kunci=alat-render-v1-${ImageOS:-linux}-${{ hashFiles('alat/.github/actions/alat-render/alat.sh', '.github/actions/alat-render/alat.sh') }}" >> "$GITHUB_OUTPUT"
+    - id: ambil
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/alat-render
+        key: ${{ steps.os.outputs.kunci }}
+    - id: pasang
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/alat.sh"
+    - if: steps.ambil.outputs.cache-hit != 'true' && steps.pasang.outputs.lengkap == '1'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/alat-render
+        key: ${{ steps.os.outputs.kunci }}

@@ -1,0 +1,41 @@
+name: Uji · alat render
+
+# Memastikan .github/actions/alat-render bekerja dari nol dan dari tembolok. Tanpa secret, tanpa repo privat, tidak mengirim apa pun.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/actions/alat-render/**", ".github/workflows/uji-alat.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pertama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: alat
+      - uses: ./alat/.github/actions/alat-render
+      - name: Alat terbaca di langkah berikutnya
+        run: |
+          which ffmpeg ffprobe pdftoppm; fc-list | wc -l; fc-match "sans:lang=ar"; fc-match emoji
+          node -e 'require("playwright").chromium.launch().then(async b=>{const p=await b.newPage();await p.setContent("<h1>₿ → بسم 😀 漢</h1>");await p.screenshot({path:"/tmp/a.png"});await b.close()})'
+          ffmpeg -v error -y -loop 1 -i /tmp/a.png -t 1 -pix_fmt yuv420p -c:v libx264 /tmp/a.mp4; ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv=p=0 /tmp/a.mp4; sha256sum /tmp/a.png
+  tembolok:
+    needs: pertama
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: alat
+      - uses: ./alat/.github/actions/alat-render
+      - name: Alat terbaca di langkah berikutnya
+        run: |
+          which ffmpeg ffprobe pdftoppm; fc-list | wc -l; fc-match "sans:lang=ar"; fc-match emoji
+          node -e 'require("playwright").chromium.launch().then(async b=>{const p=await b.newPage();await p.setContent("<h1>₿ → بسم 😀 漢</h1>");await p.screenshot({path:"/tmp/a.png"});await b.close()})'
+          ffmpeg -v error -y -loop 1 -i /tmp/a.png -t 1 -pix_fmt yuv420p -c:v libx264 /tmp/a.mp4; ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv=p=0 /tmp/a.mp4; sha256sum /tmp/a.png
