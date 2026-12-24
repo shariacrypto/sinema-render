@@ -1,4 +1,3 @@
 claude/gallant-rubin-6z38i8
-riset-dalam-ldo
-riset-dalam-hype
-riset-dalam-trx
+riset-dalam-bch
+riset-dalam-mnt
