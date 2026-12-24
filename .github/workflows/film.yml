@@ -1,6 +1,7 @@
 name: Film 3D · render
 
 # Merender film Riset Mendalam (konten/motion/<id>/ di repo privat: film.html + film.js + mesin.js + waktu.js, tanpa suara).
+# Mesin dikunci ke ubuntu-24.04: Playwright belum mendukung 26.04 (24 Des 2026).
 # Dipicu push yang mengubah film/minta.json di cabang selain main: {"ref": "<cabang repo privat>", "n": <sub-frame>, "ids": ["<id>", ...]}.
 # 12 mesin membagi frame, tiap mesin menjalankan 4 proses; job sambung menggabungkan potongan menjadi satu H.264 bisu.
 # Repo ini publik supaya menit Actions gratis, jadi semua artefak dienkripsi dengan sertifikat film/publik.pem;
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   siap:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
       ids: ${{ steps.a.outputs.ids }}
@@ -35,7 +36,7 @@ jobs:
 
   potong:
     needs: siap
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
