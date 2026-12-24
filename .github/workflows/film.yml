@@ -37,10 +37,10 @@ jobs:
   potong:
     needs: siap
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 8   # sisanya untuk konten harian, narasi, dan sesi lain (batas akun ±20 mesin)
       matrix:
         id: ${{ fromJSON(needs.siap.outputs.ids) }}
         j: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
@@ -54,6 +54,7 @@ jobs:
           ref: ${{ needs.siap.outputs.ref }}
           sparse-checkout: |
             konten/motion/${{ matrix.id }}
+            konten/motion/alat
             tools/konten/sinema/font
             tools/konten/sinema/vendor
             brand
