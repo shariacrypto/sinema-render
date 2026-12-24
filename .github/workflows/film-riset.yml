@@ -2,7 +2,8 @@ name: Film Riset Mendalam · render
 
 # Film 3D halaman Riset Mendalam (repo privat: konten/motion/<film>/ + konten/video-web/<id>/film.json, suara.flac, jadi.json).
 # Dipicu push yang mengubah film/minta.txt di cabang claude/**: baris pertama = cabang repo privat, baris berikutnya = id video
-# (nama folder di konten/video-web/), satu per baris. Tiap film dibagi ke 12 mesin, potongannya dienkripsi SEG_KUNCI,
+# (nama folder di konten/video-web/), satu per baris. "<id> <run>" melanjutkan render yang terputus: potongan yang sudah jadi di
+# run itu dipakai lagi, hanya sisanya yang dirender. Tiap film dibagi ke 24 mesin (48 potongan) yang dienkripsi SEG_KUNCI,
 # lalu job akhir menyambung, memasang suara, membuat poster + versi HP, dan menaruhnya di <id>/unggah/ pada cabang asal;
 # video-jadi.yml di repo privat mengunggahnya ke R2. Log publik tidak memuat isi film.
 # Secret: RENDER_TOKEN (baca & tulis repo privat), SEG_KUNCI.
@@ -14,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: film-riset-${{ github.sha }}
@@ -25,25 +27,26 @@ jobs:
     timeout-minutes: 5
     outputs:
       ref: ${{ steps.b.outputs.ref }}
-      ids: ${{ steps.b.outputs.ids }}
+      film: ${{ steps.b.outputs.film }}
+      kerja: ${{ steps.b.outputs.kerja }}
     steps:
       - uses: actions/checkout@v4
       - id: b
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           ref=$(sed -n 1p film/minta.txt); [[ "$ref" =~ ^claude/[A-Za-z0-9._-]+$ ]] || { echo "::error::cabang tidak sah"; exit 1; }
-          ids=$(tail -n +2 film/minta.txt | grep -E '^[0-9a-z-]+$' | jq -Rnc '[inputs]'); [ "$ids" != "[]" ] || { echo "::error::tidak ada id"; exit 1; }
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"; echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"; python3 film/rencana.py film/minta.txt >> "$GITHUB_OUTPUT"
 
   render:
     needs: siapkan
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 14
       matrix:
-        id: ${{ fromJSON(needs.siapkan.outputs.ids) }}
-        j: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        k: ${{ fromJSON(needs.siapkan.outputs.kerja) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,23 +66,23 @@ jobs:
           which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; }
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install -q --no-save playwright@1.48.2
           for i in 1 2 3; do timeout 400 npx playwright install --with-deps chromium && break; sleep 10; done
-      - name: Render & enkripsi potongan ${{ matrix.j }}
+      - name: Render & enkripsi potongan mesin ${{ matrix.k.m }}
         env:
           SEG_KUNCI: ${{ secrets.SEG_KUNCI }}
-          ID: ${{ matrix.id }}
-          J: ${{ matrix.j }}
+          ID: ${{ matrix.k.id }}
+          M: ${{ matrix.k.m }}
         run: |
           [ -n "$SEG_KUNCI" ] || { echo "::error::SEG_KUNCI kosong"; exit 1; }
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"; F="konten/motion/$(jq -r .film "konten/video-web/$ID/film.json")"; O="$RUNNER_TEMP/polos"; S="$RUNNER_TEMP/seg"; mkdir -p "$O" "$S"
-          for b in 0 1; do n=$((J*2+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/24" > "$O/log_$p.txt" 2>&1 ) & done; wait
-          for b in 0 1; do p=$(printf %02d $((J*2+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
+          for b in 0 1; do n=$((M*2+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/48" > "$O/log_$p.txt" 2>&1 ) & done; wait
+          for b in 0 1; do p=$(printf %02d $((M*2+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
             grep -q GALAT "$O/log_$p.txt" && { echo "::error::galat halaman di potongan $p"; exit 1; }
-            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/p_$p.enc"; done
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/q_$p.enc"; done
       - uses: actions/upload-artifact@v4
         with:
-          name: film-${{ matrix.id }}-${{ matrix.j }}
+          name: film-${{ matrix.k.id }}-m${{ matrix.k.m }}
           path: ${{ runner.temp }}/seg/
-          retention-days: 1
+          retention-days: 4
           if-no-files-found: error
 
   akhir:
@@ -91,8 +94,10 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        id: ${{ fromJSON(needs.siapkan.outputs.ids) }}
+        f: ${{ fromJSON(needs.siapkan.outputs.film) }}
     steps:
+      - uses: actions/checkout@v4
+      - run: cp film/rencana.py "$RUNNER_TEMP/rencana.py"
       - uses: actions/checkout@v4
         with:
           repository: shariacrypto/claude.shariacrypto
@@ -103,19 +108,27 @@ jobs:
             konten/video-web
       - uses: actions/download-artifact@v4
         with:
-          pattern: film-${{ matrix.id }}-*
+          pattern: film-${{ matrix.f.id }}-*
           path: ${{ runner.temp }}/seg
           merge-multiple: true
+      - if: matrix.f.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: film-${{ matrix.f.id }}-*
+          path: ${{ runner.temp }}/seg
+          merge-multiple: true
+          run-id: ${{ matrix.f.run }}
+          github-token: ${{ github.token }}
       - name: Sambung, pasang suara, taruh di folder unggah
         env:
           SEG_KUNCI: ${{ secrets.SEG_KUNCI }}
-          ID: ${{ matrix.id }}
+          ID: ${{ matrix.f.id }}
           REF: ${{ needs.siapkan.outputs.ref }}
         run: |
           which ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           T="$RUNNER_TEMP/k"; mkdir -p "$T"; D="konten/video-web/$ID"; F="konten/motion/$(jq -r .film "$D/film.json")"; : > "$T/daftar.txt"
-          for i in $(seq 0 23); do p=$(printf %02d $i); [ -s "$RUNNER_TEMP/seg/p_$p.enc" ] || { echo "::error::potongan $p tidak ada"; exit 1; }
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEG_KUNCI -in "$RUNNER_TEMP/seg/p_$p.enc" -out "$T/p_$p.mkv"; echo "file '$T/p_$p.mkv'" >> "$T/daftar.txt"; done
+          urut=$(python3 "$RUNNER_TEMP/rencana.py" urut "$RUNNER_TEMP/seg") || { echo "::error::potongan belum lengkap"; exit 1; }
+          for p in $urut; do openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEG_KUNCI -in "$RUNNER_TEMP/seg/$p.enc" -out "$T/$p.mkv"; echo "file '$T/$p.mkv'" >> "$T/daftar.txt"; done
           ffmpeg -v error -y -f concat -safe 0 -i "$T/daftar.txt" -c copy "$T/mentah.mkv"; ffmpeg -v error -y -i "$D/suara.flac" "$T/audio.wav"
           mkdir -p "$D/unggah"; bash "$F/selesaikan.sh" "$T/mentah.mkv" "$T/audio.wav" "$D/unggah/video.mp4"
           ffmpeg -v error -y -ss "$(jq -r .poster "$D/film.json")" -i "$T/mentah.mkv" -frames:v 1 -q:v 2 "$D/unggah/poster.jpg"
