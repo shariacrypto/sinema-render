@@ -1,0 +1,81 @@
+name: Film 3D · render
+
+# Merender film Riset Mendalam (konten/motion/<id>/ di repo privat: film.html + film.js + mesin.js + waktu.js, tanpa suara).
+# Dipicu push yang mengubah film/minta.json di cabang selain main: {"ref": "<cabang repo privat>", "n": <sub-frame>, "ids": ["<id>", ...]}.
+# 12 mesin membagi frame, tiap mesin menjalankan 4 proses; job sambung menggabungkan potongan menjadi satu H.264 bisu.
+# Repo ini publik supaya menit Actions gratis, jadi semua artefak dienkripsi dengan sertifikat film/publik.pem;
+# hanya pemegang kunci pribadinya yang bisa membuka. Log tidak memuat naskah.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["film/minta.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film-${{ github.sha }}
+
+jobs:
+  siap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      ids: ${{ steps.a.outputs.ids }}
+      ref: ${{ steps.a.outputs.ref }}
+      n: ${{ steps.a.outputs.n }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: |
+          f=film/minta.json
+          jq -e '(.ids|length>0) and all(.ids[]; test("^[0-9a-z-]+$")) and (.ref|test("^[A-Za-z0-9._/-]+$")) and (.n|type=="number")' $f > /dev/null || { echo "::error::minta.json tidak sah"; exit 1; }
+          echo "ids=$(jq -c .ids $f)" >> "$GITHUB_OUTPUT"; echo "ref=$(jq -r .ref $f)" >> "$GITHUB_OUTPUT"; echo "n=$(jq -r .n $f)" >> "$GITHUB_OUTPUT"
+
+  potong:
+    needs: siap
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        id: ${{ fromJSON(needs.siap.outputs.ids) }}
+        j: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: publik }
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          ref: ${{ needs.siap.outputs.ref }}
+          sparse-checkout: |
+            konten/motion/${{ matrix.id }}
+            tools/konten/sinema/font
+            tools/konten/sinema/vendor
+            brand
+            site/assets/logo
+          path: repo
+          persist-credentials: false
+      - name: Pasang alat
+        run: |
+          which ffmpeg || { sudo timeout 300 apt-get update -q && sudo timeout 300 apt-get install -y -q ffmpeg; }
+          npm install -q --no-save playwright@1.56.1
+          for i in 1 2 3; do timeout 300 npx playwright install --with-deps chromium && break; sleep 10; done
+      - name: Render
+        env:
+          N: ${{ needs.siap.outputs.n }}
+          J: ${{ matrix.j }}
+        run: |
+          export NODE_PATH="$PWD/node_modules"; mkdir -p polos seg; cd "repo/konten/motion/${{ matrix.id }}"
+          for p in 0 1 2 3; do i=$((J*4+p)); node render.js video "$OLDPWD/polos/$(printf %02d $i).mkv" 1 "$N" "$i/48" & done; wait
+          cd "$OLDPWD"; [ "$(ls polos/*.mkv | wc -l)" = 4 ] || { echo "::error::potongan kurang"; exit 1; }
+          tar -cf - -C polos . | openssl cms -encrypt -binary -aes-256-cbc -outform DER -stream -out "seg/$J.cms" publik/film/publik.pem; rm -rf polos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ matrix.id }}-${{ matrix.j }}
+          path: seg/
+          retention-days: 3
+          compression-level: 0
