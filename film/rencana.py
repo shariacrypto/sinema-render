@@ -1,4 +1,4 @@
-"""rencana.py <minta.txt>       → film= dan kerja= untuk film-riset.yml (24 mesin × 2 potongan; "<id> <run>" melewati potongan yang sudah jadi di run itu)
+"""rencana.py <minta.txt>       → film= dan kerja= untuk film-riset.yml (12 mesin × 4 potongan dari 48; "<id> <run>" melewati mesin yang semua potongannya sudah jadi di run itu)
 rencana.py urut <folder seg> → nama potongan berurutan; gagal bila ada celah. p_NN = potongan ke-NN dari 24 (lama), q_NN = dari 48."""
 import json, os, pathlib, re, subprocess, sys
 
@@ -12,8 +12,8 @@ def sudah(run, id):
         if len(d) < 100: break
     m = set()
     for a in art:
-        c = re.fullmatch(re.escape(f"film-{id}-") + r"(m?)(\d+)", a["name"])
-        if c and not a["expired"]: m |= {int(c[2])} if c[1] else {int(c[2]) * 2, int(c[2]) * 2 + 1}
+        c = re.fullmatch(re.escape(f"film-{id}-") + r"([mn]?)(\d+)", a["name"])
+        if c and not a["expired"]: j = int(c[2]); m |= {2 * j, 2 * j + 1} if c[1] == "m" else set(range(4 * j, 4 * j + 4))
     return m
 
 
@@ -34,7 +34,7 @@ else:
         c = re.fullmatch(r"([0-9a-z-]+)(?: (\d+))?", b.strip())
         if not c: raise SystemExit(f"::error::baris tidak sah: {b}")
         film.append({"id": c[1], "run": c[2] or ""}); ada = sudah(c[2], c[1]) if c[2] else set()
-        kerja += [{"id": c[1], "m": m} for m in range(24) if m not in ada]
+        kerja += [{"id": c[1], "m": m} for m in range(12) if not set(range(4 * m, 4 * m + 4)) <= ada]
     if not film: raise SystemExit("::error::tidak ada id")
-    if len(kerja) > 256: raise SystemExit("::error::paling banyak 256 pekerjaan sekali jalan (±10 film)")
+    if len(kerja) > 256: raise SystemExit("::error::paling banyak 256 pekerjaan sekali jalan (±21 film)")
     print("film=" + json.dumps(film)); print("kerja=" + json.dumps(kerja))

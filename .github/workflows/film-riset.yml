@@ -3,7 +3,7 @@ name: Film Riset Mendalam · render
 # Film 3D halaman Riset Mendalam (repo privat: konten/motion/<film>/ + konten/video-web/<id>/film.json, suara.flac, jadi.json).
 # Dipicu push yang mengubah film/minta.txt di cabang claude/**: baris pertama = cabang repo privat, baris berikutnya = id video
 # (nama folder di konten/video-web/), satu per baris. "<id> <run>" melanjutkan render yang terputus: potongan yang sudah jadi di
-# run itu dipakai lagi, hanya sisanya yang dirender. Tiap film dibagi ke 24 mesin (48 potongan) yang dienkripsi SEG_KUNCI,
+# run itu dipakai lagi, hanya sisanya yang dirender. Tiap film dibagi ke 12 mesin (4 proses per mesin, 48 potongan; satu proses memakai satu inti) yang dienkripsi SEG_KUNCI,
 # lalu job akhir menyambung, memasang suara, membuat poster + versi HP, dan menaruhnya di <id>/unggah/ pada cabang asal;
 # video-jadi.yml di repo privat mengunggahnya ke R2. Log publik tidak memuat isi film.
 # Secret: RENDER_TOKEN (baca & tulis repo privat), SEG_KUNCI.
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 10   # sisanya untuk konten harian dan sesi lain (batas akun ±20 mesin)
       matrix:
         k: ${{ fromJSON(needs.siapkan.outputs.kerja) }}
     steps:
@@ -74,13 +74,13 @@ jobs:
         run: |
           [ -n "$SEG_KUNCI" ] || { echo "::error::SEG_KUNCI kosong"; exit 1; }
           export NODE_PATH="$RUNNER_TEMP/pw/node_modules"; F="konten/motion/$(jq -r .film "konten/video-web/$ID/film.json")"; O="$RUNNER_TEMP/polos"; S="$RUNNER_TEMP/seg"; mkdir -p "$O" "$S"
-          for b in 0 1; do n=$((M*2+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/48" > "$O/log_$p.txt" 2>&1 ) & done; wait
-          for b in 0 1; do p=$(printf %02d $((M*2+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
+          for b in 0 1 2 3; do n=$((M*4+b)); p=$(printf %02d $n); ( node "$F/render.js" video "$O/p_$p.mkv" 1 16 "$n/48" > "$O/log_$p.txt" 2>&1 ) & done; wait
+          for b in 0 1 2 3; do p=$(printf %02d $((M*4+b))); [ -s "$O/p_$p.mkv" ] || { echo "::error::potongan $p gagal"; exit 1; }
             grep -q GALAT "$O/log_$p.txt" && { echo "::error::galat halaman di potongan $p"; exit 1; }
             openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SEG_KUNCI -in "$O/p_$p.mkv" -out "$S/q_$p.enc"; done
       - uses: actions/upload-artifact@v4
         with:
-          name: film-${{ matrix.k.id }}-m${{ matrix.k.m }}
+          name: film-${{ matrix.k.id }}-n${{ matrix.k.m }}
           path: ${{ runner.temp }}/seg/
           retention-days: 4
           if-no-files-found: error
