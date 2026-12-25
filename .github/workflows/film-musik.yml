@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        koin: [bch]
+        koin: [btc, etc, eth, gram, hbar, hype, kas, ldo, ltc, mnt, near, okb, pepe, pol, pump, qnt, render, sol, sui, tao, trx, usdt, xaut, xlm, zama]
     env:
       KOIN: ${{ matrix.koin }}
       CABANG: claude/busy-wright-13tuvh
