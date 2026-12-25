@@ -10,6 +10,11 @@ on:
       koin:
         description: "satu koin, mis. kas"
         required: true
+      aksi:
+        description: "unggah | sampul (ganti sampul film yang sudah di YouTube)"
+        type: choice
+        options: [unggah, sampul]
+        default: unggah
       privasi:
         description: "public | unlisted (hanya yang punya tautan) | private"
         type: choice
@@ -36,6 +41,7 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       KOIN: ${{ inputs.koin }}
       PRIVASI: ${{ inputs.privasi }}
+      AKSI: ${{ inputs.aksi }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +55,7 @@ jobs:
       - name: Unggah
         run: |
           [[ "$KOIN" =~ ^[a-z0-9]+$ ]] || { echo "koin tidak sah (huruf kecil)"; exit 1; }
-          python3 tools/konten/film_youtube.py unggah "$KOIN" --privasi "$PRIVASI"
+          python3 tools/konten/film_youtube.py "$AKSI" "$KOIN" --privasi "$PRIVASI"
       - name: Catat ke repo privat
         if: always()
         run: |
