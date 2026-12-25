@@ -276,12 +276,12 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: whisper-base-v1
-      - name: Tembolok sampel orkestra (VSCO-2 CE CC0)
+      - name: Tembolok sampel musik latar (VCSL dan VSCO-2 CE, CC0)
         if: env.DAFTAR != ''
         uses: actions/cache@v4
         with:
           path: ~/.cache/shariacrypto-skor
-          key: skor-sampel-v1-44030090
+          key: skor-sampel-v3-c1ea7bcc
       - name: Pasang alat
         if: env.DAFTAR != ''
         run: |
