@@ -50,7 +50,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/kartu.txt"
           if [ -n "$TICKER" ]; then
-            if ! [[ "$TICKER" =~ ^[A-Z0-9]{2,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ /kartu: ticker tidak sah."; exit 0; fi
+            if ! [[ "$TICKER" =~ ^[A-Z0-9]{1,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ /kartu: ticker tidak sah."; exit 0; fi
             if [ ! -f "data/screener/aset/$TICKER.json" ]; then
               python3 tools/konten/telegram.py lapor "⚠️ /kartu $TICKER: koin ini belum di-screening, jadi belum ada kartunya." >"$log" 2>&1
               exit 0
@@ -61,10 +61,21 @@ jobs:
           fi
           paket=$(grep '^PAKET=' "$log" | cut -d= -f2- | tr '\n' ' ')
           lapor=$(grep '^LAPOR=' "$log" | cut -d= -f2- || true)
-          echo "paket=${paket% }" >> "$GITHUB_OUTPUT"
-          echo "paket: ${paket:-tidak ada}"
+          # paket yang tidak lolos pemeriksaan dibuang dan dilaporkan; paket lain tetap jalan (24 Des 2026: satu ticker
+          # satu huruf menggagalkan semua kartu berhari-hari karena sha terakhir tidak pernah tercatat)
+          lolos=""
+          for id in $paket; do
+            if python3 tools/konten/paket.py cek "konten/paket/$id" >>"$log" 2>&1; then
+              lolos="$lolos$id "
+            else
+              tail -n 15 "$log"
+              rm -rf "konten/paket/$id"
+              python3 tools/konten/telegram.py lapor "⚠️ Kartu $id dilewati karena tidak lolos pemeriksaan. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >>"$log" 2>&1 || true
+            fi
+          done
+          echo "paket=${lolos% }" >> "$GITHUB_OUTPUT"
+          echo "paket: ${lolos:-tidak ada}"
           [ -n "$lapor" ] && python3 tools/konten/telegram.py lapor "$lapor" >>"$log" 2>&1 || true
-          for id in $paket; do python3 tools/konten/paket.py cek "konten/paket/$id" >>"$log" 2>&1 || { tail -n 15 "$log"; exit 1; }; done
       - name: Commit ke repo privat
         run: |
           git config user.name "shariacrypto-bot"
