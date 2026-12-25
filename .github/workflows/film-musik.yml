@@ -1,0 +1,81 @@
+name: Film riset · ganti musik film yang sudah tayang
+
+# Mengganti musik latar film Riset Mendalam yang sudah tayang tanpa merender ulang gambarnya
+# (konten/motion/alat/ganti_musik.py di repo privat): unduh video tayang -> suara baru -> unggah ke R2 -> media.json ke cabang repo privat.
+# Berkas video lama di R2 tidak dihapus. Situs baru berubah setelah media.json digabung ke main.
+# Jalan setiap kali daftar film di berkas ini diubah di cabang kerja. Secret: RENDER_TOKEN, R2_*.
+
+on:
+  push:
+    branches: ["claude/busy-wright-13tuvh"]
+    paths: [".github/workflows/film-musik.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  musik:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        koin: [bch]
+    env:
+      KOIN: ${{ matrix.koin }}
+      CABANG: claude/busy-wright-13tuvh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          ref: claude/busy-wright-13tuvh
+          token: ${{ secrets.RENDER_TOKEN }}
+          sparse-checkout: |
+            konten/motion
+            konten/video-web
+            tools/konten
+            site/assets
+            site/screener/logo-tetap
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/shariacrypto-skor
+          key: skor-sampel-v3-c1ea7bcc
+      - name: Pasang alat
+        run: |
+          which ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+          pip install -q numpy scipy soundfile boto3
+          npm install -g -q playwright@1.48.2
+          timeout 300 playwright install --with-deps chromium
+      - name: Ganti musik
+        run: |
+          export NODE_PATH=$(npm root -g)
+          case "$KOIN" in
+            okb|zama) b=claude/clever-faraday-foiaco;;
+            pol|render) b=claude/eloquent-knuth-u1ysox;;
+            *) b="";;
+          esac
+          [ -z "$b" ] || git fetch -q --depth 1 origin "$b:refs/remotes/origin/$b"
+          python3 -u konten/motion/alat/ganti_musik.py "$KOIN" "$RUNNER_TEMP/k"
+      - name: Unggah
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        run: |
+          cp "konten/video-web/riset-dalam-$KOIN/media.json" "$RUNNER_TEMP/k/jadi.json"
+          python3 -u tools/konten/sinema/video_web.py --jadi "$RUNNER_TEMP/k"
+          cp "$RUNNER_TEMP/k/media.json" "konten/video-web/riset-dalam-$KOIN/media.json"
+      - name: Catat ke cabang repo privat
+        run: |
+          f="konten/video-web/riset-dalam-$KOIN/media.json"
+          git config user.name "shariacrypto-bot"
+          git config user.email "shariacrypto-bot@users.noreply.github.com"
+          git add "$f"
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Film riset $KOIN: musik baru"
+          for i in 1 2 3 4 5 6 7 8; do git pull --rebase -q origin "$CABANG" && git push -q origin "HEAD:$CABANG" && exit 0; sleep $((RANDOM % 8 + i * 2)); done
+          exit 1
