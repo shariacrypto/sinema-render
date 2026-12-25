@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        koin: [btc, etc, eth, gram, hbar, hype, kas, ldo, ltc, mnt, near, okb, pepe, pol, pump, qnt, render, sol, sui, tao, trx, usdt, xaut, xlm, zama]
+        koin: [eth]
     env:
       KOIN: ${{ matrix.koin }}
       CABANG: claude/busy-wright-13tuvh
@@ -38,6 +38,7 @@ jobs:
             tools/konten
             site/assets
             site/screener/logo-tetap
+            site/riset/dalam/logo
       - uses: actions/cache@v4
         with:
           path: ~/.cache/shariacrypto-skor
