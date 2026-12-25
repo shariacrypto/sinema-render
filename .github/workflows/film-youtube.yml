@@ -1,0 +1,64 @@
+name: Film riset · unggah ke YouTube
+
+# Mengunggah SATU film Riset Mendalam yang sudah tayang di situs ke YouTube sebagai video biasa (bukan Shorts).
+# Menjalankan workflow ini = persetujuan pemilik untuk film itu. Film yang sudah diunggah ditolak (youtube.json).
+# Secret: RENDER_TOKEN, YOUTUBE_*, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+
+on:
+  workflow_dispatch:
+    inputs:
+      koin:
+        description: "satu koin, mis. kas"
+        required: true
+      privasi:
+        description: "public | unlisted (hanya yang punya tautan) | private"
+        type: choice
+        options: [public, unlisted, private]
+        default: public
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film-youtube
+  cancel-in-progress: false
+
+jobs:
+  unggah:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      KOIN: ${{ inputs.koin }}
+      PRIVASI: ${{ inputs.privasi }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          sparse-checkout: |
+            tools/konten
+            data
+            konten/video-web
+      - run: pip install -q requests pynacl
+      - name: Unggah
+        run: |
+          [[ "$KOIN" =~ ^[a-z0-9]+$ ]] || { echo "koin tidak sah (huruf kecil)"; exit 1; }
+          python3 tools/konten/film_youtube.py unggah "$KOIN" --privasi "$PRIVASI"
+      - name: Catat ke repo privat
+        if: always()
+        run: |
+          f="konten/video-web/riset-dalam-$KOIN/youtube.json"
+          [ -f "$f" ] || exit 0
+          git config user.name "shariacrypto-bot"
+          git config user.email "shariacrypto-bot@users.noreply.github.com"
+          git add "$f"
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Film riset $KOIN: tayang di YouTube"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1

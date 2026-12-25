@@ -1,0 +1,57 @@
+name: Konten · sambung YouTube
+
+# Memperbarui YOUTUBE_REFRESH_TOKEN repo INI (yang dipakai menayangkan & membaca statistik) dengan izin lengkap.
+# 1) langkah = tautan → bot Telegram mengirim tautan izin Google.
+# 2) Setelah login & mencentang semua izin, salin alamat lengkap http://localhost/?code=... → langkah = tukar (≤ 10 menit).
+# Log repo ini publik: isian dibaca dari berkas event dan disamarkan, tidak dicetak.
+# Secret: RENDER_TOKEN, YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, GH_PAT.
+
+on:
+  workflow_dispatch:
+    inputs:
+      langkah:
+        description: "tautan | tukar"
+        type: choice
+        options: [tautan, tukar]
+        default: tautan
+      isian:
+        description: "untuk 'tukar': alamat lengkap setelah login (berisi ?code=...)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sambung:
+    if: github.repository == 'shariacrypto/sinema-render'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shariacrypto/claude.shariacrypto
+          token: ${{ secrets.RENDER_TOKEN }}
+          sparse-checkout: |
+            tools/konten
+            data/konten
+          persist-credentials: false
+      - run: pip install -q requests pynacl
+      - name: Jalankan
+        run: |
+          langkah=$(jq -r '.inputs.langkah // "tautan"' "$GITHUB_EVENT_PATH")
+          if [ "$langkah" = "tukar" ]; then
+            isian=$(jq -r '.inputs.isian // ""' "$GITHUB_EVENT_PATH")
+            [ -n "$isian" ] || { echo "isian kosong"; exit 1; }
+            echo "::add-mask::$isian"
+            kode=$(python3 -c 'import sys,urllib.parse as u; s=sys.argv[1]; print((u.parse_qs(u.urlparse(s).query).get("code") or [s])[0])' "$isian")
+            echo "::add-mask::$kode"
+            python3 tools/konten/sambung_youtube.py tukar "$isian"
+          else
+            python3 tools/konten/sambung_youtube.py tautan
+          fi
