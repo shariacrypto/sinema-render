@@ -50,7 +50,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/kartu.txt"
           if [ -n "$TICKER" ]; then
-            if ! [[ "$TICKER" =~ ^[A-Z0-9]{2,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ /kartu: ticker tidak sah."; exit 0; fi
+            if ! [[ "$TICKER" =~ ^[A-Z0-9]{1,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ /kartu: ticker tidak sah."; exit 0; fi
             if [ ! -f "data/screener/aset/$TICKER.json" ]; then
               python3 tools/konten/telegram.py lapor "⚠️ /kartu $TICKER: koin ini belum di-screening, jadi belum ada kartunya." >"$log" 2>&1
               exit 0
