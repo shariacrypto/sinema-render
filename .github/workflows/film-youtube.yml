@@ -2,7 +2,10 @@ name: Film riset · unggah ke YouTube
 
 # Mengunggah SATU film Riset Mendalam yang sudah tayang di situs ke YouTube sebagai video biasa (bukan Shorts).
 # Menjalankan workflow ini = persetujuan pemilik untuk film itu. Film yang sudah diunggah ditolak (youtube.json).
-# Secret: RENDER_TOKEN, YOUTUBE_*, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+# Film yang diunggah public langsung dikabarkan ke Threads dan kanal Telegram (X bila aktif di pengaturan.json); teks siap
+# salin untuk WhatsApp dan X dikirim ke chat admin. Aksi `umumkan` mengulang yang gagal atau mengabarkan film lama; platform
+# yang sudah tayang tidak dikirim lagi (kunci "umum" di youtube.json).
+# Secret: RENDER_TOKEN, YOUTUBE_*, TELEGRAM_*, THREADS_*, X_* (opsional), GH_PAT (opsional, menyimpan token Threads baru).
 
 on:
   workflow_dispatch:
@@ -11,9 +14,9 @@ on:
         description: "satu koin, mis. kas"
         required: true
       aksi:
-        description: "unggah | sampul (ganti sampul film yang sudah di YouTube)"
+        description: "unggah (lalu dikabarkan) | sampul (ganti sampul film yang sudah di YouTube) | umumkan (kabarkan saja)"
         type: choice
-        options: [unggah, sampul]
+        options: [unggah, sampul, umumkan]
         default: unggah
       privasi:
         description: "public | unlisted (hanya yang punya tautan) | private"
@@ -39,6 +42,14 @@ jobs:
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_KANAL_ID: ${{ secrets.TELEGRAM_KANAL_ID }}
+      THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+      THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      X_API_SECRET: ${{ secrets.X_API_SECRET }}
+      X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+      X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+      GH_PAT: ${{ secrets.GH_PAT }}
       KOIN: ${{ inputs.koin }}
       PRIVASI: ${{ inputs.privasi }}
       AKSI: ${{ inputs.aksi }}
@@ -51,8 +62,8 @@ jobs:
             tools/konten
             data
             konten/video-web
-      - run: pip install -q requests pynacl
-      - name: Unggah
+      - run: pip install -q requests requests-oauthlib pynacl pillow
+      - name: Unggah / sampul / umumkan
         run: |
           [[ "$KOIN" =~ ^[a-z0-9]+$ ]] || { echo "koin tidak sah (huruf kecil)"; exit 1; }
           python3 tools/konten/film_youtube.py "$AKSI" "$KOIN" --privasi "$PRIVASI"
