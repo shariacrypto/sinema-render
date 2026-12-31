@@ -5,7 +5,7 @@ name: Kartu aset · buat paket
 #   - otomatis: repo privat memicu workflow ini saat data/screener/aset/*.json berubah di main (kartu-picu-publik.yml);
 #     tools/kartu_otomatis.py jalan membandingkan main dengan sha terakhir di data/konten/kartu_aset.json dan membuat paket
 #     untuk Screening Perdana atau status syariah yang berubah. Jadwal tiap 3 jam jadi cadangan bila pemicu gagal.
-#   - perintah bot: /kartu <TICKER> (Worker "shariacrypto-bot") → input ticker.
+#   - perintah bot (Worker "shariacrypto-bot"): /kartu <TICKER> → input ticker; /slide <TICKER> → ticker + slide=ya.
 # Paket di-commit ke main repo privat, lalu "Konten · buat media" merender kartu dan mengirim pratinjau ke Telegram admin.
 # Tidak ada yang tayang tanpa ✅. Log publik: keluaran skrip ditulis ke berkas.
 # Secret: RENDER_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
@@ -15,6 +15,9 @@ on:
     inputs:
       ticker:
         description: "ticker koin (kosong = periksa Screening Perdana/perubahan status di main)"
+        required: false
+      slide:
+        description: "ya = carousel Instagram (/slide), kosong = satu poster (/kartu)"
         required: false
       oleh:
         description: "username Telegram yang meminta"
@@ -39,6 +42,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TICKER: ${{ inputs.ticker }}
+      SLIDE: ${{ inputs.slide }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,13 +53,14 @@ jobs:
         id: buat
         run: |
           log="$RUNNER_TEMP/kartu.txt"
+          nama=/kartu; opsi=(); if [ "$SLIDE" = ya ]; then nama=/slide; opsi=(--slide); fi
           if [ -n "$TICKER" ]; then
-            if ! [[ "$TICKER" =~ ^[A-Z0-9]{1,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ /kartu: ticker tidak sah."; exit 0; fi
+            if ! [[ "$TICKER" =~ ^[A-Z0-9]{1,12}$ ]]; then python3 tools/konten/telegram.py lapor "⚠️ $nama: ticker tidak sah."; exit 0; fi
             if [ ! -f "data/screener/aset/$TICKER.json" ]; then
-              python3 tools/konten/telegram.py lapor "⚠️ /kartu $TICKER: koin ini belum di-screening, jadi belum ada kartunya." >"$log" 2>&1
+              python3 tools/konten/telegram.py lapor "⚠️ $nama $TICKER: koin ini belum di-screening, jadi belum ada gambarnya." >"$log" 2>&1
               exit 0
             fi
-            python3 tools/kartu_otomatis.py paket "$TICKER" --alasan perintah >"$log" 2>&1 || { tail -n 15 "$log"; exit 1; }
+            python3 tools/kartu_otomatis.py paket "$TICKER" --alasan perintah "${opsi[@]}" >"$log" 2>&1 || { tail -n 15 "$log"; exit 1; }
           else
             python3 tools/kartu_otomatis.py jalan >"$log" 2>&1 || { tail -n 15 "$log"; exit 1; }
           fi
